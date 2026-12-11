@@ -1,79 +1,75 @@
 import React from 'react';
+import { formatCellLabel } from '../engine/gameLogic';
+import { GameStats, MoveRecord } from '../types/game';
 
 interface ScoreBoardProps {
-  oScore: number;
-  xScore: number;
-  games: number;
-  winner: string;
+  sessionDraws: number;
+  sessionMatches: number;
+  stats: GameStats;
+  moveHistory: MoveRecord[];
+  player1Name: string;
+  player2Label: string;
 }
 
-export const CircleIcon: React.FC<{ size?: number; color?: string }> = ({
-  size = 24,
-  color = '#FF9800',
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    aria-hidden="true"
-  >
-    <circle
-      cx="12"
-      cy="12"
-      r="8.5"
-      stroke={color}
-      strokeWidth="2.2"
-    />
-  </svg>
-);
-
-export const CloseIcon: React.FC<{ size?: number; color?: string }> = ({
-  size = 26,
-  color = '#FFEB3B',
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    aria-hidden="true"
-  >
-    <path
-      d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"
-      fill={color}
-    />
-  </svg>
-);
-
 export const ScoreBoard: React.FC<ScoreBoardProps> = ({
-  oScore,
-  xScore,
-  games,
-  winner,
+  sessionDraws,
+  sessionMatches,
+  stats,
+  moveHistory,
+  player1Name,
+  player2Label,
 }) => {
+  const winRate =
+    stats.totalMatches > 0
+      ? Math.round((stats.playerWins / stats.totalMatches) * 100)
+      : 0;
+
   return (
-    <footer className="scoreboard">
-      <div className="winner-banner">
-        <span className="winner-text">{winner}</span>
-      </div>
-      <div className="score-panel">
-        <div className="score-col">
-          <CircleIcon size={24} color="#FF9800" />
-          <span className="score-label">Player1</span>
-          <span className="score-value">{oScore}</span>
+    <div className="arena-column-side">
+      <section className="glass-panel" aria-label="Match scoreboard">
+        <h2 className="section-heading">Match Telemetry</h2>
+        <div className="stats-mini-grid">
+          <div className="mini-stat">
+            <span className="mini-stat-label">Session Games</span>
+            <span className="mini-stat-value">{sessionMatches}</span>
+          </div>
+          <div className="mini-stat">
+            <span className="mini-stat-label">Session Draws</span>
+            <span className="mini-stat-value">{sessionDraws}</span>
+          </div>
+          <div className="mini-stat">
+            <span className="mini-stat-label">Win Streak</span>
+            <span className="mini-stat-value">{stats.currentStreak}</span>
+          </div>
+          <div className="mini-stat">
+            <span className="mini-stat-label">All-Time Win %</span>
+            <span className="mini-stat-value">{winRate}%</span>
+          </div>
         </div>
-        <div className="score-col-games">
-          <span className="games-text">Games</span>
-          <span className="games-text">{games}</span>
-        </div>
-        <div className="score-col">
-          <CloseIcon size={26} color="#FFEB3B" />
-          <span className="score-label">Player2</span>
-          <span className="score-value">{xScore}</span>
-        </div>
-      </div>
-      <div className="score-bottom-pad" />
-    </footer>
+      </section>
+
+      <section className="glass-panel" aria-label="Move history">
+        <h2 className="section-heading">Turn Log</h2>
+        {moveHistory.length === 0 ? (
+          <p className="setting-desc">
+            Select any square or press keys 1–9 to place your first mark.
+          </p>
+        ) : (
+          <div className="move-list">
+            {[...moveHistory].reverse().map((move) => (
+              <div key={move.moveNumber} className="move-item">
+                <span>
+                  #{move.moveNumber} ·{' '}
+                  {move.player === 'p1' ? player1Name : player2Label}
+                </span>
+                <span className="font-mono-nums">
+                  {move.symbol} · {formatCellLabel(move.index)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   );
 };
