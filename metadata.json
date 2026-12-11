@@ -1,0 +1,5 @@
+{
+  "name": "TicTocToe",
+  "description": "Two-player Tic-Tac-Toe game with score tracking and board reset.",
+  "requestFramePermissions": []
+}
