@@ -505,13 +505,71 @@ select:focus-visible,
 }
 
 .board-cell.is-winning-cell {
-  border-color: var(--border-strong);
+  border-color: var(--win-color, var(--border-strong));
   background-color: var(--bg-cell-hover);
-  box-shadow: inset 0 0 24px -10px var(--accent-primary);
+  box-shadow:
+    inset 0 0 26px -10px var(--win-color, var(--accent-primary)),
+    0 0 22px -8px var(--win-color, var(--accent-primary));
+  animation: winCellPop 520ms cubic-bezier(0.16, 1, 0.3, 1)
+    calc(var(--win-order, 0) * 90ms) backwards;
+}
+
+.board-cell.is-winning-cell::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 20px;
+  border: 2px solid var(--win-color, var(--accent-primary));
+  pointer-events: none;
+  opacity: 0;
+  animation: winCellHaloPulse 1.8s ease-in-out
+    calc(var(--win-order, 0) * 140ms + 220ms) infinite;
+}
+
+.win-symbol-pulse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: winSymbolBreath 1.8s ease-in-out
+    calc(var(--win-order, 0) * 140ms + 220ms) infinite;
+}
+
+@keyframes winCellPop {
+  0% {
+    transform: scale(0.95);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes winCellHaloPulse {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes winSymbolBreath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
 }
 
 .board-cell.is-dimmed {
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
 .cell-ghost {
@@ -571,10 +629,35 @@ select:focus-visible,
   z-index: 5;
 }
 
+.win-line-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.win-line-glow {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 0;
+  opacity: 0.28;
+  animation:
+    drawWinLine 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    winBeamBreath 1.8s 380ms ease-in-out infinite;
+}
+
 .win-line-path {
   stroke-dasharray: 420;
   stroke-dashoffset: 0;
   animation: drawWinLine 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.win-line-core {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 0;
+  opacity: 0.88;
+  animation: drawWinLine 380ms 40ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes drawWinLine {
@@ -585,6 +668,16 @@ select:focus-visible,
   to {
     stroke-dashoffset: 0;
     opacity: 1;
+  }
+}
+
+@keyframes winBeamBreath {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.45;
   }
 }
 

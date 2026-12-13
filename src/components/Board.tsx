@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { WIN_LINE_COORDS } from '../engine/gameLogic';
 import { BoardState, PlayerSymbol } from '../types/game';
 import { SymbolIcon } from './SymbolIcon';
+import { WinLineParticles } from './WinLineParticles';
 
 interface BoardProps {
   board: BoardState;
@@ -10,6 +11,7 @@ interface BoardProps {
   winLineIndex: number | null;
   winnerSymbol: PlayerSymbol | null;
   isDisabled: boolean;
+  animationsEnabled?: boolean;
   xColor: string;
   oColor: string;
   onCellClick: (index: number) => void;
@@ -22,6 +24,7 @@ export const Board: React.FC<BoardProps> = ({
   winLineIndex,
   winnerSymbol,
   isDisabled,
+  animationsEnabled = true,
   xColor,
   oColor,
   onCellClick,
@@ -67,14 +70,22 @@ export const Board: React.FC<BoardProps> = ({
     <div className="board-frame">
       <div className="board-grid" role="grid" aria-label="Tic-Tac-Toe Board">
         {board.map((cell, index) => {
-          const isWinningCell =
-            winningCells !== null && winningCells.includes(index);
+          const winOrder =
+            winningCells !== null ? winningCells.indexOf(index) : -1;
+          const isWinningCell = winOrder !== -1;
           const isDimmed = winningCells !== null && !isWinningCell;
           const cellOccupied = cell !== null;
           const cellColor = cell === 'X' ? xColor : oColor;
           const ghostColor = currentTurnSymbol === 'X' ? xColor : oColor;
           const row = Math.floor(index / 3) + 1;
           const col = (index % 3) + 1;
+
+          const cellStyle = isWinningCell
+            ? ({
+                '--win-color': winColor,
+                '--win-order': winOrder,
+              } as React.CSSProperties)
+            : undefined;
 
           return (
             <button
@@ -85,6 +96,7 @@ export const Board: React.FC<BoardProps> = ({
               type="button"
               role="gridcell"
               disabled={isDisabled || cellOccupied}
+              style={cellStyle}
               className={`board-cell ${isWinningCell ? 'is-winning-cell' : ''} ${
                 isDimmed ? 'is-dimmed' : ''
               }`}
@@ -95,7 +107,9 @@ export const Board: React.FC<BoardProps> = ({
               onKeyDown={(e) => handleKeyDown(e, index)}
             >
               {cell ? (
-                <SymbolIcon symbol={cell} color={cellColor} size={62} />
+                <div className={isWinningCell ? 'win-symbol-pulse' : undefined}>
+                  <SymbolIcon symbol={cell} color={cellColor} size={62} />
+                </div>
               ) : (
                 !isDisabled && (
                   <SymbolIcon
@@ -112,26 +126,56 @@ export const Board: React.FC<BoardProps> = ({
         })}
 
         {winLine && (
-          <svg
-            className="win-line-overlay"
-            viewBox="0 0 300 300"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <line
+          <>
+            <svg
+              className="win-line-overlay"
+              viewBox="0 0 300 300"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <line
+                x1={winLine.x1}
+                y1={winLine.y1}
+                x2={winLine.x2}
+                y2={winLine.y2}
+                stroke={winColor}
+                strokeWidth="20"
+                strokeLinecap="round"
+                className="win-line-glow"
+              />
+              <line
+                x1={winLine.x1}
+                y1={winLine.y1}
+                x2={winLine.x2}
+                y2={winLine.y2}
+                stroke={winColor}
+                strokeWidth="9"
+                strokeLinecap="round"
+                className="win-line-path"
+                style={{
+                  filter: `drop-shadow(0 0 12px ${winColor})`,
+                }}
+              />
+              <line
+                x1={winLine.x1}
+                y1={winLine.y1}
+                x2={winLine.x2}
+                y2={winLine.y2}
+                stroke="#FFFFFF"
+                strokeWidth="3"
+                strokeLinecap="round"
+                className="win-line-core"
+              />
+            </svg>
+            <WinLineParticles
               x1={winLine.x1}
               y1={winLine.y1}
               x2={winLine.x2}
               y2={winLine.y2}
-              stroke={winColor}
-              strokeWidth="10"
-              strokeLinecap="round"
-              className="win-line-path"
-              style={{
-                filter: `drop-shadow(0 0 12px ${winColor})`,
-              }}
+              color={winColor}
+              enabled={animationsEnabled}
             />
-          </svg>
+          </>
         )}
       </div>
     </div>

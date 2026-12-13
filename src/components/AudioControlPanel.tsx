@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { previewSoundEffect } from '../audio/soundEngine';
-import { DEFAULT_SOUND_EFFECTS } from '../storage/persistence';
+import {
+  CYBER_LASER_EFFECTS,
+  DEFAULT_SOUND_EFFECTS,
+  GALAXY_CHIME_EFFECTS,
+  getThemeSoundPreset,
+} from '../storage/persistence';
 import {
   GameSettings,
   PlayerSymbol,
@@ -51,6 +56,8 @@ const SOUND_PROFILES: { id: SoundProfile; label: string }[] = [
   { id: 'crystal', label: 'Crystal' },
   { id: 'warm', label: 'Warm' },
   { id: 'arcade', label: 'Arcade' },
+  { id: 'cyberLaser', label: 'Cyber Laser' },
+  { id: 'galaxyChime', label: 'Galaxy Chime' },
 ];
 
 export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
@@ -105,16 +112,31 @@ export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
   };
 
   const handleResetAudio = () => {
+    const preset = getThemeSoundPreset(settings.theme);
     onUpdateSettings({
       soundEnabled: true,
       soundVolume: 0.7,
-      soundEffects: DEFAULT_SOUND_EFFECTS,
+      themeAudioSync: true,
+      soundEffects: preset,
     });
-    previewSoundEffect(
-      'click',
-      0.7,
-      DEFAULT_SOUND_EFFECTS.click
-    );
+    previewSoundEffect('click', 0.7, preset.click);
+  };
+
+  const applyPresetPack = (
+    effects: Record<SoundEffectKey, SoundEffectConfig>
+  ) => {
+    const cloned: Record<SoundEffectKey, SoundEffectConfig> = {
+      move: { ...effects.move },
+      click: { ...effects.click },
+      start: { ...effects.start },
+      victory: { ...effects.victory },
+      draw: { ...effects.draw },
+    };
+    onUpdateSettings({
+      soundEnabled: true,
+      soundEffects: cloned,
+    });
+    previewSoundEffect('victory', settings.soundVolume, cloned.victory);
   };
 
   return (
@@ -128,17 +150,43 @@ export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
             Audio Control Panel
           </h2>
           <p className="setting-desc">
-            Test and customize individual sound effects, tone profiles, and playback levels.
+            Test and customize individual sound effects, synth presets, and theme audio sync.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.82rem' }}
-          onClick={handleResetAudio}
-        >
-          Reset Audio
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.82rem' }}
+            onClick={() => applyPresetPack(CYBER_LASER_EFFECTS)}
+          >
+            Cyber Laser Preset
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.82rem' }}
+            onClick={() => applyPresetPack(GALAXY_CHIME_EFFECTS)}
+          >
+            Galaxy Chime Preset
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.82rem' }}
+            onClick={() => applyPresetPack(DEFAULT_SOUND_EFFECTS)}
+          >
+            Classic Mix
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.82rem' }}
+            onClick={handleResetAudio}
+          >
+            Reset Audio
+          </button>
+        </div>
       </div>
 
       {/* Master Audio Controls */}
@@ -186,6 +234,37 @@ export const AudioControlPanel: React.FC<AudioControlPanelProps> = ({
               })
             }
           />
+        </div>
+
+        <div className="audio-master-item">
+          <div>
+            <div className="setting-label">Theme Audio Sync</div>
+            <div className="setting-desc">
+              Auto-switch Cyber Laser & Galaxy Chime with theme
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.themeAudioSync}
+            aria-label="Toggle theme audio sync"
+            className={`toggle-switch ${settings.themeAudioSync ? 'is-on' : ''}`}
+            onClick={() => {
+              const nextSync = !settings.themeAudioSync;
+              if (nextSync) {
+                const syncedPreset = getThemeSoundPreset(settings.theme);
+                onUpdateSettings({
+                  themeAudioSync: true,
+                  soundEffects: syncedPreset,
+                });
+                previewSoundEffect('start', settings.soundVolume, syncedPreset.start);
+              } else {
+                onUpdateSettings({ themeAudioSync: false });
+              }
+            }}
+          >
+            <span className="toggle-thumb" />
+          </button>
         </div>
       </div>
 

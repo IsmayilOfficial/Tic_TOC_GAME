@@ -9,7 +9,13 @@ export type AvatarId = 'bolt' | 'shield' | 'crown' | 'orbit' | 'cpu';
 export type AppTab = 'game' | 'stats' | 'settings';
 export type StartingRule = 'p1' | 'alternate';
 export type SoundEffectKey = 'move' | 'click' | 'start' | 'victory' | 'draw';
-export type SoundProfile = 'classic' | 'crystal' | 'warm' | 'arcade';
+export type SoundProfile =
+  | 'classic'
+  | 'crystal'
+  | 'warm'
+  | 'arcade'
+  | 'cyberLaser'
+  | 'galaxyChime';
 
 export interface SoundEffectConfig {
   enabled: boolean;
@@ -75,6 +81,7 @@ export interface GameSettings {
   oColor: string;
   soundEnabled: boolean;
   soundVolume: number;
+  themeAudioSync: boolean;
   soundEffects: Record<SoundEffectKey, SoundEffectConfig>;
   animationsEnabled: boolean;
   startingRule: StartingRule;

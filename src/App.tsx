@@ -23,6 +23,7 @@ import {
 } from './engine/gameLogic';
 import {
   DEFAULT_STATS,
+  getThemeSoundPreset,
   loadSettings,
   loadStats,
   saveSettings,
@@ -494,7 +495,32 @@ export function App() {
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<GameSettings>, resetActiveBoard = false) => {
-      setSettings((prev) => ({ ...prev, ...patch }));
+      setSettings((prev) => {
+        const nextSync = patch.themeAudioSync ?? prev.themeAudioSync;
+        const shouldApplyThemeAudio =
+          patch.theme !== undefined &&
+          patch.theme !== prev.theme &&
+          nextSync &&
+          patch.soundEffects === undefined;
+
+        const nextEffects = shouldApplyThemeAudio
+          ? getThemeSoundPreset(patch.theme!)
+          : patch.soundEffects ?? prev.soundEffects;
+
+        if (shouldApplyThemeAudio) {
+          playGameStartSound(
+            patch.soundEnabled ?? prev.soundEnabled,
+            patch.soundVolume ?? prev.soundVolume,
+            nextEffects.start
+          );
+        }
+
+        return {
+          ...prev,
+          ...patch,
+          soundEffects: nextEffects,
+        };
+      });
       if (resetActiveBoard) {
         clearAiTimer();
         roundIdRef.current += 1;
@@ -830,6 +856,7 @@ export function App() {
                   isAiThinking ||
                   (settings.mode === 'ai' && currentPlayer === 'p2')
                 }
+                animationsEnabled={settings.animationsEnabled}
                 xColor={settings.xColor}
                 oColor={settings.oColor}
                 onCellClick={handleCellClick}

@@ -3,10 +3,21 @@ import {
   GameStats,
   SoundEffectConfig,
   SoundEffectKey,
+  SoundProfile,
+  ThemeId,
 } from '../types/game';
 
 const SETTINGS_STORAGE_KEY = 'tictoctoe.settings.v1';
 const STATS_STORAGE_KEY = 'tictoctoe.stats.v1';
+
+const VALID_PROFILES: readonly SoundProfile[] = [
+  'classic',
+  'crystal',
+  'warm',
+  'arcade',
+  'cyberLaser',
+  'galaxyChime',
+];
 
 export const DEFAULT_SOUND_EFFECTS: Record<SoundEffectKey, SoundEffectConfig> =
   {
@@ -16,6 +27,53 @@ export const DEFAULT_SOUND_EFFECTS: Record<SoundEffectKey, SoundEffectConfig> =
     victory: { enabled: true, volume: 0.9, profile: 'classic' },
     draw: { enabled: true, volume: 0.75, profile: 'warm' },
   };
+
+export const CYBER_LASER_EFFECTS: Record<SoundEffectKey, SoundEffectConfig> = {
+  move: { enabled: true, volume: 0.85, profile: 'cyberLaser' },
+  click: { enabled: true, volume: 0.65, profile: 'cyberLaser' },
+  start: { enabled: true, volume: 0.8, profile: 'cyberLaser' },
+  victory: { enabled: true, volume: 0.9, profile: 'cyberLaser' },
+  draw: { enabled: true, volume: 0.75, profile: 'cyberLaser' },
+};
+
+export const GALAXY_CHIME_EFFECTS: Record<SoundEffectKey, SoundEffectConfig> =
+  {
+    move: { enabled: true, volume: 0.85, profile: 'galaxyChime' },
+    click: { enabled: true, volume: 0.65, profile: 'galaxyChime' },
+    start: { enabled: true, volume: 0.8, profile: 'galaxyChime' },
+    victory: { enabled: true, volume: 0.9, profile: 'galaxyChime' },
+    draw: { enabled: true, volume: 0.75, profile: 'galaxyChime' },
+  };
+
+export function getThemeSoundPreset(
+  theme: ThemeId
+): Record<SoundEffectKey, SoundEffectConfig> {
+  if (theme === 'cyber') {
+    return {
+      move: { ...CYBER_LASER_EFFECTS.move },
+      click: { ...CYBER_LASER_EFFECTS.click },
+      start: { ...CYBER_LASER_EFFECTS.start },
+      victory: { ...CYBER_LASER_EFFECTS.victory },
+      draw: { ...CYBER_LASER_EFFECTS.draw },
+    };
+  }
+  if (theme === 'galaxy') {
+    return {
+      move: { ...GALAXY_CHIME_EFFECTS.move },
+      click: { ...GALAXY_CHIME_EFFECTS.click },
+      start: { ...GALAXY_CHIME_EFFECTS.start },
+      victory: { ...GALAXY_CHIME_EFFECTS.victory },
+      draw: { ...GALAXY_CHIME_EFFECTS.draw },
+    };
+  }
+  return {
+    move: { ...DEFAULT_SOUND_EFFECTS.move },
+    click: { ...DEFAULT_SOUND_EFFECTS.click },
+    start: { ...DEFAULT_SOUND_EFFECTS.start },
+    victory: { ...DEFAULT_SOUND_EFFECTS.victory },
+    draw: { ...DEFAULT_SOUND_EFFECTS.draw },
+  };
+}
 
 export const DEFAULT_SETTINGS: GameSettings = {
   mode: 'ai',
@@ -30,6 +88,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   oColor: '#A78BFA',
   soundEnabled: true,
   soundVolume: 0.7,
+  themeAudioSync: true,
   soundEffects: DEFAULT_SOUND_EFFECTS,
   animationsEnabled: true,
   startingRule: 'alternate',
@@ -56,6 +115,11 @@ function mergeSoundEffect(
   base: SoundEffectConfig,
   incoming?: Partial<SoundEffectConfig>
 ): SoundEffectConfig {
+  const profile =
+    incoming?.profile && VALID_PROFILES.includes(incoming.profile)
+      ? incoming.profile
+      : base.profile;
+
   return {
     enabled:
       typeof incoming?.enabled === 'boolean' ? incoming.enabled : base.enabled,
@@ -63,7 +127,7 @@ function mergeSoundEffect(
       typeof incoming?.volume === 'number'
         ? Math.max(0, Math.min(1, incoming.volume))
         : base.volume,
-    profile: incoming?.profile ?? base.profile,
+    profile,
   };
 }
 
@@ -80,6 +144,10 @@ export function loadSettings(): GameSettings {
         typeof parsed.soundVolume === 'number'
           ? Math.max(0, Math.min(1, parsed.soundVolume))
           : DEFAULT_SETTINGS.soundVolume,
+      themeAudioSync:
+        typeof parsed.themeAudioSync === 'boolean'
+          ? parsed.themeAudioSync
+          : DEFAULT_SETTINGS.themeAudioSync,
       soundEffects: {
         move: mergeSoundEffect(
           DEFAULT_SOUND_EFFECTS.move,
