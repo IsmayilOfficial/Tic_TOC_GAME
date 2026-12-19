@@ -77,6 +77,8 @@ export function getThemeSoundPreset(
 
 export const DEFAULT_SETTINGS: GameSettings = {
   mode: 'ai',
+  variant: 'classic',
+  seriesFormat: 1,
   difficulty: 'medium',
   theme: 'midnight',
   player1Name: 'Player 1',
@@ -137,9 +139,22 @@ export function loadSettings(): GameSettings {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    const variant =
+      parsed.variant === 'bolt' || parsed.variant === 'classic'
+        ? parsed.variant
+        : DEFAULT_SETTINGS.variant;
+    const seriesFormat =
+      parsed.seriesFormat === 1 ||
+      parsed.seriesFormat === 3 ||
+      parsed.seriesFormat === 5
+        ? parsed.seriesFormat
+        : DEFAULT_SETTINGS.seriesFormat;
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      variant,
+      seriesFormat,
       soundVolume:
         typeof parsed.soundVolume === 'number'
           ? Math.max(0, Math.min(1, parsed.soundVolume))

@@ -1,4 +1,12 @@
-import { BoardState, PlayerSymbol, WinEvaluation } from '../types/game';
+import {
+  BoardState,
+  GameVariant,
+  MoveRecord,
+  PlayerSymbol,
+  WinEvaluation,
+} from '../types/game';
+
+export const BOLT_MAX_MARKS = 3;
 
 export const WIN_LINES: readonly (readonly [number, number, number])[] = [
   [0, 1, 2], // Row 0
@@ -46,7 +54,10 @@ export function getAvailableMoves(board: BoardState): number[] {
   return moves;
 }
 
-export function evaluateBoard(board: BoardState): WinEvaluation {
+export function evaluateBoard(
+  board: BoardState,
+  variant: GameVariant = 'classic'
+): WinEvaluation {
   for (let i = 0; i < WIN_LINES.length; i++) {
     const line = WIN_LINES[i];
     const [a, b, c] = line;
@@ -61,7 +72,8 @@ export function evaluateBoard(board: BoardState): WinEvaluation {
     }
   }
 
-  if (board.every((cell) => cell !== null)) {
+  // Bolt mode never ends in a draw because oldest marks vanish after 3 per player
+  if (variant === 'classic' && board.every((cell) => cell !== null)) {
     return {
       status: 'draw',
       winnerSymbol: null,
@@ -76,6 +88,60 @@ export function evaluateBoard(board: BoardState): WinEvaluation {
     winLineIndex: null,
     winningCells: null,
   };
+}
+
+export interface BoltSnapshot {
+  board: BoardState;
+  xQueue: number[];
+  oQueue: number[];
+}
+
+export function deriveSnapshotFromHistory(
+  history: readonly MoveRecord[],
+  variant: GameVariant
+): BoltSnapshot {
+  const board = createEmptyBoard();
+  const xQueue: number[] = [];
+  const oQueue: number[] = [];
+
+  for (const move of history) {
+    if (variant === 'bolt') {
+      const queue = move.symbol === 'X' ? xQueue : oQueue;
+      if (queue.length >= BOLT_MAX_MARKS) {
+        const oldest = queue.shift()!;
+        board[oldest] = null;
+      }
+      queue.push(move.index);
+    }
+    board[move.index] = move.symbol;
+  }
+
+  return { board, xQueue, oQueue };
+}
+
+export function getExpiringCellIndex(
+  xQueue: readonly number[],
+  oQueue: readonly number[],
+  currentTurnSymbol: PlayerSymbol,
+  variant: GameVariant,
+  isPlaying: boolean
+): number | null {
+  if (variant !== 'bolt' || !isPlaying) {
+    return null;
+  }
+  const activeQueue = currentTurnSymbol === 'X' ? xQueue : oQueue;
+  return activeQueue.length >= BOLT_MAX_MARKS ? activeQueue[0] : null;
+}
+
+export function getWillVanishIndex(
+  xQueue: readonly number[],
+  oQueue: readonly number[],
+  symbol: PlayerSymbol,
+  variant: GameVariant
+): number | undefined {
+  if (variant !== 'bolt') return undefined;
+  const queue = symbol === 'X' ? xQueue : oQueue;
+  return queue.length >= BOLT_MAX_MARKS ? queue[0] : undefined;
 }
 
 export function formatCellLabel(index: number): string {

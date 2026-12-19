@@ -1296,6 +1296,218 @@ select:focus-visible,
   z-index: 45;
 }
 
+/* Bolt Variant: Expiring Oldest Mark & Last Move Ring */
+.board-cell.is-expiring-cell {
+  border-style: dashed;
+  border-color: var(--expire-color, var(--warning));
+}
+
+.expiring-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.48;
+  animation: expiringMarkPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes expiringMarkPulse {
+  0%,
+  100% {
+    opacity: 0.34;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(0.98);
+  }
+}
+
+.expiring-label {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--expire-color, var(--warning));
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.board-cell.is-last-move {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.bolt-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  text-align: center;
+  margin-top: -8px;
+}
+
+.move-item-coord {
+  text-align: right;
+}
+
+.move-vanish-note {
+  color: var(--warning);
+  font-size: 0.74rem;
+}
+
+/* Series Tracker Bar (Best of 3 / Best of 5) */
+.series-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+}
+
+.series-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.series-side-right {
+  justify-content: flex-end;
+}
+
+.series-player-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.series-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.series-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-muted);
+  background-color: transparent;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.series-pip.is-filled {
+  transform: scale(1.1);
+}
+
+.series-center-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* History Row Replay Action */
+.history-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.history-replay-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+/* Match Replay Modal */
+.replay-modal-card {
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.replay-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.replay-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.replay-close-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+.replay-board-wrap {
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.replay-caption {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  text-align: center;
+  min-height: 2.2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.replay-scrubber-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.replay-scrubber {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.replay-ctrl-btn {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.replay-play-btn {
+  min-height: 38px;
+  min-width: 92px;
+  padding: 6px 16px;
+  font-size: 0.86rem;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1060px) {
   .arena-layout {

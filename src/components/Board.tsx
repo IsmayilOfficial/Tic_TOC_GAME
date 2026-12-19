@@ -10,6 +10,8 @@ interface BoardProps {
   winningCells: readonly [number, number, number] | null;
   winLineIndex: number | null;
   winnerSymbol: PlayerSymbol | null;
+  expiringCellIndex?: number | null;
+  lastMoveIndex?: number | null;
   isDisabled: boolean;
   animationsEnabled?: boolean;
   xColor: string;
@@ -23,6 +25,8 @@ export const Board: React.FC<BoardProps> = ({
   winningCells,
   winLineIndex,
   winnerSymbol,
+  expiringCellIndex = null,
+  lastMoveIndex = null,
   isDisabled,
   animationsEnabled = true,
   xColor,
@@ -74,6 +78,10 @@ export const Board: React.FC<BoardProps> = ({
             winningCells !== null ? winningCells.indexOf(index) : -1;
           const isWinningCell = winOrder !== -1;
           const isDimmed = winningCells !== null && !isWinningCell;
+          const isExpiring =
+            !isWinningCell && cell !== null && expiringCellIndex === index;
+          const isLastMove =
+            !isWinningCell && cell !== null && lastMoveIndex === index;
           const cellOccupied = cell !== null;
           const cellColor = cell === 'X' ? xColor : oColor;
           const ghostColor = currentTurnSymbol === 'X' ? xColor : oColor;
@@ -84,6 +92,10 @@ export const Board: React.FC<BoardProps> = ({
             ? ({
                 '--win-color': winColor,
                 '--win-order': winOrder,
+              } as React.CSSProperties)
+            : isExpiring
+            ? ({
+                '--expire-color': cellColor,
               } as React.CSSProperties)
             : undefined;
 
@@ -99,16 +111,35 @@ export const Board: React.FC<BoardProps> = ({
               style={cellStyle}
               className={`board-cell ${isWinningCell ? 'is-winning-cell' : ''} ${
                 isDimmed ? 'is-dimmed' : ''
+              } ${isExpiring ? 'is-expiring-cell' : ''} ${
+                isLastMove ? 'is-last-move' : ''
               }`}
               aria-label={`Row ${row} Column ${col}, ${
-                cell ? `marked ${cell}` : 'empty'
+                cell
+                  ? isExpiring
+                    ? `marked ${cell}, oldest mark fading next turn`
+                    : `marked ${cell}`
+                  : 'empty'
               }`}
               onClick={() => onCellClick(index)}
               onKeyDown={(e) => handleKeyDown(e, index)}
             >
               {cell ? (
-                <div className={isWinningCell ? 'win-symbol-pulse' : undefined}>
-                  <SymbolIcon symbol={cell} color={cellColor} size={62} />
+                <div
+                  className={
+                    isWinningCell
+                      ? 'win-symbol-pulse'
+                      : isExpiring
+                      ? 'expiring-symbol'
+                      : undefined
+                  }
+                >
+                  <SymbolIcon
+                    symbol={cell}
+                    color={cellColor}
+                    size={62}
+                    glow={!isExpiring}
+                  />
                 </div>
               ) : (
                 !isDisabled && (
@@ -120,6 +151,11 @@ export const Board: React.FC<BoardProps> = ({
                     glow={false}
                   />
                 )
+              )}
+              {isExpiring && (
+                <span className="expiring-label" aria-hidden="true">
+                  OUT
+                </span>
               )}
             </button>
           );

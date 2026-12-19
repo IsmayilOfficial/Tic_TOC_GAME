@@ -1,5 +1,11 @@
-import { AIDifficulty, BoardState, PlayerSymbol } from '../types/game';
 import {
+  AIDifficulty,
+  BoardState,
+  GameVariant,
+  PlayerSymbol,
+} from '../types/game';
+import {
+  BOLT_MAX_MARKS,
   evaluateBoard,
   getAvailableMoves,
   getOppositeSymbol,
@@ -13,22 +19,29 @@ function pickRandom<T>(items: readonly T[]): T {
 
 function findImmediateWinningMove(
   board: BoardState,
-  symbol: PlayerSymbol
+  symbol: PlayerSymbol,
+  variant: GameVariant,
+  queue: readonly number[]
 ): number | null {
-  for (const [a, b, c] of WIN_LINES) {
-    const cells = [board[a], board[b], board[c]];
-    const symbolCount = cells.filter((v) => v === symbol).length;
-    const emptyCount = cells.filter((v) => v === null).length;
-    if (symbolCount === 2 && emptyCount === 1) {
-      if (board[a] === null) return a;
-      if (board[b] === null) return b;
-      if (board[c] === null) return c;
-    }
+  const available = getAvailableMoves(board);
+  for (const move of available) {
+    const vanished =
+      variant === 'bolt' && queue.length >= BOLT_MAX_MARKS ? queue[0] : null;
+    const saved = vanished !== null ? board[vanished] : null;
+    if (vanished !== null) board[vanished] = null;
+    board[move] = symbol;
+
+    const won = evaluateBoard(board, variant).status === 'won';
+
+    board[move] = null;
+    if (vanished !== null) board[vanished] = saved;
+
+    if (won) return move;
   }
   return null;
 }
 
-function minimax(
+function minimaxClassic(
   board: BoardState,
   depth: number,
   isMaximizing: boolean,
@@ -37,7 +50,7 @@ function minimax(
   alpha: number,
   beta: number
 ): number {
-  const evaluation = evaluateBoard(board);
+  const evaluation = evaluateBoard(board, 'classic');
   if (evaluation.status === 'won') {
     return evaluation.winnerSymbol === aiSymbol ? 10 - depth : depth - 10;
   }
@@ -51,7 +64,7 @@ function minimax(
     let bestScore = -Infinity;
     for (const move of available) {
       board[move] = aiSymbol;
-      const score = minimax(
+      const score = minimaxClassic(
         board,
         depth + 1,
         false,
@@ -71,7 +84,7 @@ function minimax(
   let bestScore = Infinity;
   for (const move of available) {
     board[move] = humanSymbol;
-    const score = minimax(
+    const score = minimaxClassic(
       board,
       depth + 1,
       true,
@@ -88,7 +101,164 @@ function minimax(
   return bestScore;
 }
 
-function getBestMinimaxMove(
+function evaluateBoltHeuristic(
+  board: BoardState,
+  aiSymbol: PlayerSymbol,
+  humanSymbol: PlayerSymbol,
+  aiQueue: readonly number[],
+  humanQueue: readonly number[]
+): number {
+  let score = 0;
+
+  // Prefer center slightly
+  if (board[4] === aiSymbol) score += 1.2;
+  else if (board[4] === humanSymbol) score -= 1.2;
+
+  const aiOldest = aiQueue.length >= BOLT_MAX_MARKS ? aiQueue[0] : -1;
+  const humanOldest = humanQueue.length >= BOLT_MAX_MARKS ? humanQueue[0] : -1;
+
+  for (const [a, b, c] of WIN_LINES) {
+    const indices = [a, b, c];
+    let aiCount = 0;
+    let humanCount = 0;
+    let aiStable = 0;
+    let humanStable = 0;
+
+    for (const idx of indices) {
+      if (board[idx] === aiSymbol) {
+        aiCount++;
+        if (idx !== aiOldest) aiStable++;
+      } else if (board[idx] === humanSymbol) {
+        humanCount++;
+        if (idx !== humanOldest) humanStable++;
+      }
+    }
+
+    // Immediate threat weighting (stable 2-in-a-row survives next vanish!)
+    if (aiCount === 2 && humanCount === 0) {
+      score += aiStable === 2 ? 4.5 : 1.5;
+    } else if (humanCount === 2 && aiCount === 0) {
+      score -= humanStable === 2 ? 4.5 : 1.5;
+    } else if (aiCount === 1 && humanCount === 0) {
+      score += 0.6;
+    } else if (humanCount === 1 && aiCount === 0) {
+      score -= 0.6;
+    }
+  }
+
+  return score;
+}
+
+function minimaxBolt(
+  board: BoardState,
+  xQueue: number[],
+  oQueue: number[],
+  depth: number,
+  maxDepth: number,
+  isMaximizing: boolean,
+  aiSymbol: PlayerSymbol,
+  humanSymbol: PlayerSymbol,
+  alpha: number,
+  beta: number,
+  visited: Set<string>
+): number {
+  const evaluation = evaluateBoard(board, 'bolt');
+  if (evaluation.status === 'won') {
+    return evaluation.winnerSymbol === aiSymbol ? 100 - depth : depth - 100;
+  }
+
+  if (depth >= maxDepth) {
+    const aiQ = aiSymbol === 'X' ? xQueue : oQueue;
+    const huQ = humanSymbol === 'X' ? xQueue : oQueue;
+    return evaluateBoltHeuristic(board, aiSymbol, humanSymbol, aiQ, huQ);
+  }
+
+  const stateKey = `${isMaximizing ? 'M' : 'm'}|${xQueue.join(',')}|${oQueue.join(',')}`;
+  if (visited.has(stateKey)) {
+    return 0; // Avoid infinite loop evaluations
+  }
+
+  visited.add(stateKey);
+  const available = getAvailableMoves(board);
+  const actorSymbol = isMaximizing ? aiSymbol : humanSymbol;
+  const actorQueue = actorSymbol === 'X' ? xQueue : oQueue;
+
+  if (isMaximizing) {
+    let bestScore = -Infinity;
+    for (const move of available) {
+      const removed =
+        actorQueue.length >= BOLT_MAX_MARKS ? actorQueue.shift()! : null;
+      if (removed !== null) board[removed] = null;
+      actorQueue.push(move);
+      board[move] = actorSymbol;
+
+      const score = minimaxBolt(
+        board,
+        xQueue,
+        oQueue,
+        depth + 1,
+        maxDepth,
+        false,
+        aiSymbol,
+        humanSymbol,
+        alpha,
+        beta,
+        visited
+      );
+
+      board[move] = null;
+      actorQueue.pop();
+      if (removed !== null) {
+        actorQueue.unshift(removed);
+        board[removed] = actorSymbol;
+      }
+
+      if (score > bestScore) bestScore = score;
+      if (bestScore > alpha) alpha = bestScore;
+      if (beta <= alpha) break;
+    }
+    visited.delete(stateKey);
+    return bestScore;
+  }
+
+  let bestScore = Infinity;
+  for (const move of available) {
+    const removed =
+      actorQueue.length >= BOLT_MAX_MARKS ? actorQueue.shift()! : null;
+    if (removed !== null) board[removed] = null;
+    actorQueue.push(move);
+    board[move] = actorSymbol;
+
+    const score = minimaxBolt(
+      board,
+      xQueue,
+      oQueue,
+      depth + 1,
+      maxDepth,
+      true,
+      aiSymbol,
+      humanSymbol,
+      alpha,
+      beta,
+      visited
+    );
+
+    board[move] = null;
+    actorQueue.pop();
+    if (removed !== null) {
+      actorQueue.unshift(removed);
+      board[removed] = actorSymbol;
+    }
+
+    if (score < bestScore) bestScore = score;
+    if (bestScore < beta) beta = bestScore;
+    if (beta <= alpha) break;
+  }
+  visited.delete(stateKey);
+  return bestScore;
+}
+
+function getBestClassicMove(
   board: BoardState,
   aiSymbol: PlayerSymbol
 ): number {
@@ -104,7 +274,7 @@ function getBestMinimaxMove(
 
   for (const move of available) {
     working[move] = aiSymbol;
-    const score = minimax(
+    const score = minimaxClassic(
       working,
       0,
       false,
@@ -114,6 +284,63 @@ function getBestMinimaxMove(
       Infinity
     );
     working[move] = null;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [move];
+    } else if (score === bestScore) {
+      bestMoves.push(move);
+    }
+  }
+
+  return pickRandom(bestMoves);
+}
+
+function getBestBoltMove(
+  board: BoardState,
+  aiSymbol: PlayerSymbol,
+  xQueue: readonly number[],
+  oQueue: readonly number[],
+  maxDepth: number
+): number {
+  const available = getAvailableMoves(board);
+  const humanSymbol = getOppositeSymbol(aiSymbol);
+  const workingBoard = [...board];
+  const workingX = [...xQueue];
+  const workingO = [...oQueue];
+  const actorQueue = aiSymbol === 'X' ? workingX : workingO;
+
+  let bestScore = -Infinity;
+  let bestMoves: number[] = [];
+
+  for (const move of available) {
+    const removed =
+      actorQueue.length >= BOLT_MAX_MARKS ? actorQueue.shift()! : null;
+    if (removed !== null) workingBoard[removed] = null;
+    actorQueue.push(move);
+    workingBoard[move] = aiSymbol;
+
+    const visited = new Set<string>();
+    const score = minimaxBolt(
+      workingBoard,
+      workingX,
+      workingO,
+      0,
+      maxDepth,
+      false,
+      aiSymbol,
+      humanSymbol,
+      -Infinity,
+      Infinity,
+      visited
+    );
+
+    workingBoard[move] = null;
+    actorQueue.pop();
+    if (removed !== null) {
+      actorQueue.unshift(removed);
+      workingBoard[removed] = aiSymbol;
+    }
 
     if (score > bestScore) {
       bestScore = score;
@@ -139,9 +366,12 @@ function getStrategicFallbackMove(
 export function selectAIMove(
   board: BoardState,
   aiSymbol: PlayerSymbol,
-  difficulty: AIDifficulty
+  difficulty: AIDifficulty,
+  variant: GameVariant = 'classic',
+  xQueue: readonly number[] = [],
+  oQueue: readonly number[] = []
 ): number | null {
-  const currentEval = evaluateBoard(board);
+  const currentEval = evaluateBoard(board, variant);
   if (currentEval.status !== 'playing') {
     return null;
   }
@@ -152,6 +382,8 @@ export function selectAIMove(
   }
 
   const humanSymbol = getOppositeSymbol(aiSymbol);
+  const aiQueue = aiSymbol === 'X' ? xQueue : oQueue;
+  const humanQueue = humanSymbol === 'X' ? xQueue : oQueue;
 
   switch (difficulty) {
     case 'easy': {
@@ -159,12 +391,21 @@ export function selectAIMove(
     }
 
     case 'medium': {
-      // Combine strategic awareness with occasional mistakes
-      if (Math.random() < 0.55) {
-        const winMove = findImmediateWinningMove(board, aiSymbol);
+      if (Math.random() < 0.6) {
+        const winMove = findImmediateWinningMove(
+          board,
+          aiSymbol,
+          variant,
+          aiQueue
+        );
         if (winMove !== null) return winMove;
 
-        const blockMove = findImmediateWinningMove(board, humanSymbol);
+        const blockMove = findImmediateWinningMove(
+          board,
+          humanSymbol,
+          variant,
+          humanQueue
+        );
         if (blockMove !== null) return blockMove;
 
         return getStrategicFallbackMove(board, available);
@@ -173,22 +414,46 @@ export function selectAIMove(
     }
 
     case 'hard': {
-      // Always take immediate wins and block immediate losses
-      const winMove = findImmediateWinningMove(board, aiSymbol);
+      const winMove = findImmediateWinningMove(
+        board,
+        aiSymbol,
+        variant,
+        aiQueue
+      );
       if (winMove !== null) return winMove;
 
-      const blockMove = findImmediateWinningMove(board, humanSymbol);
+      const blockMove = findImmediateWinningMove(
+        board,
+        humanSymbol,
+        variant,
+        humanQueue
+      );
       if (blockMove !== null) return blockMove;
 
-      // Strong positional play with occasional non-minimax fork oversight
+      if (variant === 'bolt') {
+        return Math.random() < 0.78
+          ? getBestBoltMove(board, aiSymbol, xQueue, oQueue, 3)
+          : getStrategicFallbackMove(board, available);
+      }
+
       if (Math.random() < 0.72) {
-        return getBestMinimaxMove(board, aiSymbol);
+        return getBestClassicMove(board, aiSymbol);
       }
       return getStrategicFallbackMove(board, available);
     }
 
     case 'unbeatable': {
-      return getBestMinimaxMove(board, aiSymbol);
+      if (variant === 'bolt') {
+        const winMove = findImmediateWinningMove(
+          board,
+          aiSymbol,
+          variant,
+          aiQueue
+        );
+        if (winMove !== null) return winMove;
+        return getBestBoltMove(board, aiSymbol, xQueue, oQueue, 5);
+      }
+      return getBestClassicMove(board, aiSymbol);
     }
   }
 }

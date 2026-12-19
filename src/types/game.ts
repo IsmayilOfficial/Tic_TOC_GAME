@@ -3,6 +3,8 @@ export type CellValue = PlayerSymbol | null;
 export type BoardState = CellValue[];
 
 export type GameMode = 'ai' | 'local';
+export type GameVariant = 'classic' | 'bolt';
+export type SeriesFormat = 1 | 3 | 5;
 export type AIDifficulty = 'easy' | 'medium' | 'hard' | 'unbeatable';
 export type ThemeId = 'midnight' | 'cyber' | 'galaxy' | 'light';
 export type AvatarId = 'bolt' | 'shield' | 'crown' | 'orbit' | 'cpu';
@@ -28,6 +30,7 @@ export interface MoveRecord {
   symbol: PlayerSymbol;
   player: 'p1' | 'p2';
   moveNumber: number;
+  vanishedIndex?: number;
 }
 
 export interface WinEvaluation {
@@ -41,13 +44,18 @@ export interface MatchRecord {
   id: string;
   timestamp: number;
   mode: GameMode;
+  variant?: GameVariant;
   difficulty?: AIDifficulty;
+  seriesFormat?: SeriesFormat;
+  seriesGameNumber?: number;
   winnerRole: 'p1' | 'p2' | 'ai' | 'draw';
   winnerName: string;
   winnerSymbol: PlayerSymbol | null;
   p1Name: string;
   p2Name: string;
+  p1Symbol?: PlayerSymbol;
   movesCount: number;
+  moves?: MoveRecord[];
 }
 
 export interface DifficultyStats {
@@ -70,6 +78,8 @@ export interface GameStats {
 
 export interface GameSettings {
   mode: GameMode;
+  variant: GameVariant;
+  seriesFormat: SeriesFormat;
   difficulty: AIDifficulty;
   theme: ThemeId;
   player1Name: string;

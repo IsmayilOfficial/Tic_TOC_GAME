@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AIDifficulty, GameStats } from '../types/game';
+import { AIDifficulty, GameStats, MatchRecord } from '../types/game';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface StatisticsViewProps {
@@ -7,6 +7,7 @@ interface StatisticsViewProps {
   player1Name: string;
   player2Name: string;
   onResetStats: () => void;
+  onReplayMatch: (match: MatchRecord) => void;
 }
 
 const DIFFICULTY_LABELS: Record<AIDifficulty, string> = {
@@ -21,6 +22,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   player1Name,
   player2Name,
   onResetStats,
+  onReplayMatch,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -281,6 +283,15 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                   ? 'Draw'
                   : `${match.winnerName} won (${match.winnerSymbol})`;
 
+              const hasReplay =
+                Array.isArray(match.moves) && match.moves.length > 0;
+              const variantLabel =
+                match.variant === 'bolt' ? 'Bolt' : 'Classic';
+              const seriesLabel =
+                match.seriesFormat && match.seriesFormat > 1
+                  ? ` · Bo${match.seriesFormat}`
+                  : '';
+
               return (
                 <div key={match.id} className="history-row">
                   <div>
@@ -291,14 +302,26 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                       {match.mode === 'ai'
                         ? `AI · ${match.difficulty ?? 'medium'}`
                         : 'Local Multiplayer'}{' '}
-                      · {match.movesCount} moves · {dateLabel}
+                      · {variantLabel}
+                      {seriesLabel} · {match.movesCount} moves · {dateLabel}
                     </div>
                   </div>
-                  <div
-                    className="font-mono-nums"
-                    style={{ fontWeight: 700, fontSize: '0.88rem', color: resultColor }}
-                  >
-                    {resultText}
+                  <div className="history-row-actions">
+                    <div
+                      className="font-mono-nums"
+                      style={{ fontWeight: 700, fontSize: '0.88rem', color: resultColor }}
+                    >
+                      {resultText}
+                    </div>
+                    {hasReplay && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary history-replay-btn"
+                        onClick={() => onReplayMatch(match)}
+                      >
+                        Replay
+                      </button>
+                    )}
                   </div>
                 </div>
               );

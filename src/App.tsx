@@ -10,6 +10,7 @@ import { Board } from './components/Board';
 import { ConfettiCanvas } from './components/ConfettiCanvas';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { GameLogo } from './components/GameLogo';
+import { MatchReplayModal } from './components/MatchReplayModal';
 import { PlayerCard } from './components/PlayerCard';
 import { ScoreBoard } from './components/ScoreBoard';
 import { SettingsView } from './components/SettingsView';
@@ -17,9 +18,11 @@ import { StatisticsView } from './components/StatisticsView';
 import { SymbolIcon } from './components/SymbolIcon';
 import { selectAIMove } from './engine/aiEngine';
 import {
-  createEmptyBoard,
+  deriveSnapshotFromHistory,
   evaluateBoard,
+  getExpiringCellIndex,
   getOppositeSymbol,
+  getWillVanishIndex,
 } from './engine/gameLogic';
 import {
   DEFAULT_STATS,
@@ -32,11 +35,11 @@ import {
 import {
   AIDifficulty,
   AppTab,
-  BoardState,
   GameSettings,
   GameStats,
   MatchRecord,
   MoveRecord,
+  SeriesFormat,
   WinEvaluation,
 } from './types/game';
 
@@ -45,18 +48,27 @@ export function App() {
   const [stats, setStats] = useState<GameStats>(() => loadStats());
   const [activeTab, setActiveTab] = useState<AppTab>('game');
 
-  // Match & session state
-  const [board, setBoard] = useState<BoardState>(() => createEmptyBoard());
+  // Match & session state (board & queues are deterministically derived from moveHistory)
   const [roundStarter, setRoundStarter] = useState<'p1' | 'p2'>('p1');
   const [currentPlayer, setCurrentPlayer] = useState<'p1' | 'p2'>('p1');
   const [moveHistory, setMoveHistory] = useState<MoveRecord[]>([]);
   const [isAiThinking, setIsAiThinking] = useState(false);
+
+  // Series counters (Best-of-3 / Best-of-5)
+  const [seriesP1Wins, setSeriesP1Wins] = useState(0);
+  const [seriesP2Wins, setSeriesP2Wins] = useState(0);
+  const [seriesGameNumber, setSeriesGameNumber] = useState(1);
 
   // Session counters (cleanly track current play session without double-counting)
   const [sessionP1Wins, setSessionP1Wins] = useState(0);
   const [sessionP2Wins, setSessionP2Wins] = useState(0);
   const [sessionDraws, setSessionDraws] = useState(0);
   const [sessionMatches, setSessionMatches] = useState(0);
+
+  // Last completed match record for instant post-match replay
+  const [lastCompletedMatch, setLastCompletedMatch] =
+    useState<MatchRecord | null>(null);
+  const [replayMatch, setReplayMatch] = useState<MatchRecord | null>(null);
 
   // Confirmation modal for restarting an unfinished match
   const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
@@ -78,8 +90,40 @@ export function App() {
   const p1Color = p1Symbol === 'X' ? settings.xColor : settings.oColor;
   const p2Color = p2Symbol === 'X' ? settings.xColor : settings.oColor;
 
-  const evaluation: WinEvaluation = useMemo(() => evaluateBoard(board), [board]);
+  const { board, xQueue, oQueue } = useMemo(
+    () => deriveSnapshotFromHistory(moveHistory, settings.variant),
+    [moveHistory, settings.variant]
+  );
+
+  const evaluation: WinEvaluation = useMemo(
+    () => evaluateBoard(board, settings.variant),
+    [board, settings.variant]
+  );
   const currentTurnSymbol = currentPlayer === 'p1' ? p1Symbol : p2Symbol;
+  const expiringCellIndex = useMemo(
+    () =>
+      getExpiringCellIndex(
+        xQueue,
+        oQueue,
+        currentTurnSymbol,
+        settings.variant,
+        evaluation.status === 'playing'
+      ),
+    [xQueue, oQueue, currentTurnSymbol, settings.variant, evaluation.status]
+  );
+  const lastMoveIndex =
+    moveHistory.length > 0 ? moveHistory[moveHistory.length - 1].index : null;
+
+  const seriesTargetWins =
+    settings.seriesFormat > 1 ? Math.ceil(settings.seriesFormat / 2) : 1;
+  const seriesWinner: 'p1' | 'p2' | null =
+    settings.seriesFormat > 1
+      ? seriesP1Wins >= seriesTargetWins
+        ? 'p1'
+        : seriesP2Wins >= seriesTargetWins
+        ? 'p2'
+        : null
+      : null;
 
   const clearAiTimer = useCallback(() => {
     if (aiTimerRef.current !== null) {
@@ -87,6 +131,12 @@ export function App() {
       aiTimerRef.current = null;
     }
     setIsAiThinking(false);
+  }, []);
+
+  const resetSeriesCounters = useCallback(() => {
+    setSeriesP1Wins(0);
+    setSeriesP2Wins(0);
+    setSeriesGameNumber(1);
   }, []);
 
   // Apply theme and animation preferences to root element
@@ -112,13 +162,14 @@ export function App() {
   const recordCompletedMatch = useCallback(
     (
       result: WinEvaluation,
-      totalMoves: number,
+      completedMoves: MoveRecord[],
       roundId: number
     ) => {
       if (recordedRoundIdRef.current === roundId) {
         return;
       }
       recordedRoundIdRef.current = roundId;
+      const totalMoves = completedMoves.length;
 
       if (result.status === 'won' && result.winnerSymbol !== null) {
         const winnerIsP1 = result.winnerSymbol === p1Symbol;
@@ -132,8 +183,14 @@ export function App() {
         setSessionMatches((m) => m + 1);
         if (winnerIsP1) {
           setSessionP1Wins((s) => s + 1);
+          if (settings.seriesFormat > 1) {
+            setSeriesP1Wins((s) => s + 1);
+          }
         } else {
           setSessionP2Wins((s) => s + 1);
+          if (settings.seriesFormat > 1) {
+            setSeriesP2Wins((s) => s + 1);
+          }
         }
 
         playVictorySound(
@@ -146,14 +203,23 @@ export function App() {
           id: `${Date.now()}-${roundId}`,
           timestamp: Date.now(),
           mode: settings.mode,
+          variant: settings.variant,
           difficulty: settings.mode === 'ai' ? settings.difficulty : undefined,
+          seriesFormat:
+            settings.seriesFormat > 1 ? settings.seriesFormat : undefined,
+          seriesGameNumber:
+            settings.seriesFormat > 1 ? seriesGameNumber : undefined,
           winnerRole,
           winnerName,
           winnerSymbol: result.winnerSymbol,
           p1Name,
           p2Name: p2Label,
+          p1Symbol,
           movesCount: totalMoves,
+          moves: completedMoves,
         };
+
+        setLastCompletedMatch(record);
 
         setStats((prev) => {
           const nextStreak = winnerIsP1 ? prev.currentStreak + 1 : 0;
@@ -197,14 +263,23 @@ export function App() {
           id: `${Date.now()}-${roundId}`,
           timestamp: Date.now(),
           mode: settings.mode,
+          variant: settings.variant,
           difficulty: settings.mode === 'ai' ? settings.difficulty : undefined,
+          seriesFormat:
+            settings.seriesFormat > 1 ? settings.seriesFormat : undefined,
+          seriesGameNumber:
+            settings.seriesFormat > 1 ? seriesGameNumber : undefined,
           winnerRole: 'draw',
           winnerName: 'Draw',
           winnerSymbol: null,
           p1Name,
           p2Name: p2Label,
+          p1Symbol,
           movesCount: totalMoves,
+          moves: completedMoves,
         };
+
+        setLastCompletedMatch(record);
 
         setStats((prev) => {
           const nextByDiff = { ...prev.byDifficulty };
@@ -231,29 +306,43 @@ export function App() {
       p1Name,
       p1Symbol,
       p2Label,
+      seriesGameNumber,
       settings.difficulty,
       settings.mode,
+      settings.seriesFormat,
       settings.soundEnabled,
-      settings.soundVolume,
       settings.soundEffects,
+      settings.soundVolume,
+      settings.variant,
     ]
   );
 
-  // Start a fresh match (advances starter if alternating rule is active)
+  // Start a fresh match (advances starter if alternating rule is active, manages series progression)
   const startNewGame = useCallback(
-    (forceP1Start = false) => {
+    (forceNewSeries = false) => {
       clearAiTimer();
       roundIdRef.current += 1;
       recordedRoundIdRef.current = null;
+      setLastCompletedMatch(null);
+
+      const shouldResetSeries =
+        forceNewSeries ||
+        settings.seriesFormat === 1 ||
+        seriesWinner !== null;
+
+      if (shouldResetSeries) {
+        resetSeriesCounters();
+      } else if (evaluation.status !== 'playing') {
+        setSeriesGameNumber((g) => g + 1);
+      }
 
       const nextStarter: 'p1' | 'p2' =
-        forceP1Start || settings.startingRule === 'p1'
+        forceNewSeries || settings.startingRule === 'p1' || seriesWinner !== null
           ? 'p1'
           : roundStarter === 'p1'
           ? 'p2'
           : 'p1';
 
-      setBoard(createEmptyBoard());
       setMoveHistory([]);
       setRoundStarter(nextStarter);
       setCurrentPlayer(nextStarter);
@@ -265,21 +354,25 @@ export function App() {
     },
     [
       clearAiTimer,
+      evaluation.status,
+      resetSeriesCounters,
       roundStarter,
+      seriesWinner,
+      settings.seriesFormat,
       settings.soundEnabled,
-      settings.soundVolume,
       settings.soundEffects.start,
+      settings.soundVolume,
       settings.startingRule,
     ]
   );
 
-  // Restart current match from move 0 keeping the same roundStarter
+  // Restart current match from move 0 keeping the same roundStarter and series score
   const restartCurrentMatch = useCallback(() => {
     clearAiTimer();
     roundIdRef.current += 1;
     recordedRoundIdRef.current = null;
+    setLastCompletedMatch(null);
 
-    setBoard(createEmptyBoard());
     setMoveHistory([]);
     setCurrentPlayer(roundStarter);
     playButtonClickSound(
@@ -318,8 +411,12 @@ export function App() {
 
       const activeRoundId = roundIdRef.current;
       const symbolToPlace = currentPlayer === 'p1' ? p1Symbol : p2Symbol;
-      const nextBoard = [...board];
-      nextBoard[index] = symbolToPlace;
+      const vanishedIndex = getWillVanishIndex(
+        xQueue,
+        oQueue,
+        symbolToPlace,
+        settings.variant
+      );
 
       const nextHistory: MoveRecord[] = [
         ...moveHistory,
@@ -328,10 +425,15 @@ export function App() {
           symbol: symbolToPlace,
           player: currentPlayer,
           moveNumber: moveHistory.length + 1,
+          vanishedIndex,
         },
       ];
 
-      setBoard(nextBoard);
+      const { board: nextBoard } = deriveSnapshotFromHistory(
+        nextHistory,
+        settings.variant
+      );
+
       setMoveHistory(nextHistory);
       playMoveSound(
         symbolToPlace,
@@ -340,9 +442,9 @@ export function App() {
         settings.soundEffects.move
       );
 
-      const nextEval = evaluateBoard(nextBoard);
+      const nextEval = evaluateBoard(nextBoard, settings.variant);
       if (nextEval.status !== 'playing') {
-        recordCompletedMatch(nextEval, nextHistory.length, activeRoundId);
+        recordCompletedMatch(nextEval, nextHistory, activeRoundId);
         return;
       }
 
@@ -354,13 +456,16 @@ export function App() {
       evaluation.status,
       isAiThinking,
       moveHistory,
+      oQueue,
       p1Symbol,
       p2Symbol,
       recordCompletedMatch,
       settings.mode,
       settings.soundEnabled,
-      settings.soundVolume,
       settings.soundEffects.move,
+      settings.soundVolume,
+      settings.variant,
+      xQueue,
     ]
   );
 
@@ -385,15 +490,26 @@ export function App() {
         return;
       }
 
-      const aiMove = selectAIMove(board, p2Symbol, settings.difficulty);
+      const aiMove = selectAIMove(
+        board,
+        p2Symbol,
+        settings.difficulty,
+        settings.variant,
+        xQueue,
+        oQueue
+      );
       setIsAiThinking(false);
 
       if (aiMove === null || board[aiMove] !== null) {
         return;
       }
 
-      const nextBoard = [...board];
-      nextBoard[aiMove] = p2Symbol;
+      const vanishedIndex = getWillVanishIndex(
+        xQueue,
+        oQueue,
+        p2Symbol,
+        settings.variant
+      );
 
       const nextHistory: MoveRecord[] = [
         ...moveHistory,
@@ -402,10 +518,15 @@ export function App() {
           symbol: p2Symbol,
           player: 'p2',
           moveNumber: moveHistory.length + 1,
+          vanishedIndex,
         },
       ];
 
-      setBoard(nextBoard);
+      const { board: nextBoard } = deriveSnapshotFromHistory(
+        nextHistory,
+        settings.variant
+      );
+
       setMoveHistory(nextHistory);
       playMoveSound(
         p2Symbol,
@@ -414,9 +535,9 @@ export function App() {
         settings.soundEffects.move
       );
 
-      const nextEval = evaluateBoard(nextBoard);
+      const nextEval = evaluateBoard(nextBoard, settings.variant);
       if (nextEval.status !== 'playing') {
-        recordCompletedMatch(nextEval, nextHistory.length, activeRoundId);
+        recordCompletedMatch(nextEval, nextHistory, activeRoundId);
         return;
       }
 
@@ -435,16 +556,19 @@ export function App() {
     currentPlayer,
     evaluation.status,
     moveHistory,
+    oQueue,
     p2Symbol,
     recordCompletedMatch,
     settings.difficulty,
     settings.mode,
     settings.soundEnabled,
-    settings.soundVolume,
     settings.soundEffects.move,
+    settings.soundVolume,
+    settings.variant,
+    xQueue,
   ]);
 
-  // Undo Move Handler
+  // Undo Move Handler (fully Bolt-safe since board & queues derive from moveHistory)
   const handleUndo = useCallback(() => {
     if (evaluation.status !== 'playing' || moveHistory.length === 0) {
       return;
@@ -458,32 +582,21 @@ export function App() {
     );
 
     if (settings.mode === 'ai') {
-      // Revert back to Player 1's previous move
       const stepsToPop =
         moveHistory[moveHistory.length - 1].player === 'p2' &&
         moveHistory.length >= 2
           ? 2
           : 1;
       const nextHistory = moveHistory.slice(0, moveHistory.length - stepsToPop);
-      const nextBoard = createEmptyBoard();
-      for (const mv of nextHistory) {
-        nextBoard[mv.index] = mv.symbol;
-      }
-      setBoard(nextBoard);
       setMoveHistory(nextHistory);
       setCurrentPlayer('p1');
       return;
     }
 
     const lastMove = moveHistory[moveHistory.length - 1];
-    const nextHistory = moveHistory.slice(0, -1);
-    const nextBoard = [...board];
-    nextBoard[lastMove.index] = null;
-    setBoard(nextBoard);
-    setMoveHistory(nextHistory);
+    setMoveHistory(moveHistory.slice(0, -1));
     setCurrentPlayer(lastMove.player);
   }, [
-    board,
     clearAiTimer,
     evaluation.status,
     moveHistory,
@@ -525,18 +638,19 @@ export function App() {
         clearAiTimer();
         roundIdRef.current += 1;
         recordedRoundIdRef.current = null;
-        setBoard(createEmptyBoard());
+        setLastCompletedMatch(null);
         setMoveHistory([]);
+        resetSeriesCounters();
         setRoundStarter('p1');
         setCurrentPlayer('p1');
       }
     },
-    [clearAiTimer]
+    [clearAiTimer, resetSeriesCounters]
   );
 
   // Global keyboard shortcuts on the Game tab
   useEffect(() => {
-    if (activeTab !== 'game') return;
+    if (activeTab !== 'game' || replayMatch !== null) return;
 
     const handleGlobalKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -561,7 +675,7 @@ export function App() {
 
     window.addEventListener('keydown', handleGlobalKey);
     return () => window.removeEventListener('keydown', handleGlobalKey);
-  }, [activeTab, handleCellClick, handleRestartClick, handleUndo]);
+  }, [activeTab, handleCellClick, handleRestartClick, handleUndo, replayMatch]);
 
   const p1Won =
     evaluation.status === 'won' && evaluation.winnerSymbol === p1Symbol;
@@ -573,6 +687,12 @@ export function App() {
     !(settings.mode === 'ai' && p2Won);
 
   const turnHeadline = (() => {
+    if (seriesWinner === 'p1') {
+      return `${p1Name} Wins Series!`;
+    }
+    if (seriesWinner === 'p2') {
+      return `${p2Label} Wins Series!`;
+    }
     if (evaluation.status === 'won') {
       return p1Won ? `${p1Name} Wins` : `${p2Label} Wins`;
     }
@@ -586,6 +706,20 @@ export function App() {
       ? `${p1Name}'s Turn`
       : `${p2Label}'s Turn`;
   })();
+
+  const primaryActionLabel = (() => {
+    if (settings.seriesFormat > 1) {
+      if (seriesWinner !== null) return 'New Series';
+      if (evaluation.status !== 'playing') return 'Next Game';
+      return 'New Series';
+    }
+    return evaluation.status === 'playing' ? 'New Game' : 'Play Again';
+  })();
+
+  const turnMetaLabel =
+    settings.variant === 'bolt'
+      ? `Bolt · Move ${moveHistory.length}`
+      : `Move ${moveHistory.length}/9`;
 
   return (
     <div className="app-shell">
@@ -741,7 +875,7 @@ export function App() {
               </div>
             </div>
 
-            {/* Center Column: Mode Bar, Turn Status, 3x3 Board, Actions */}
+            {/* Center Column: Mode Bar, Variant/Series Controls, Turn Status, 3x3 Board, Actions */}
             <div className="arena-column-center">
               <div className="mode-toolbar">
                 <div className="segmented-group" role="group" aria-label="Game mode">
@@ -783,7 +917,67 @@ export function App() {
                   </button>
                 </div>
 
-                {settings.mode === 'ai' ? (
+                <div className="segmented-group" role="group" aria-label="Rule variant">
+                  <button
+                    type="button"
+                    className={`segmented-btn ${
+                      settings.variant === 'classic' ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      if (settings.variant !== 'classic') {
+                        playButtonClickSound(
+                          settings.soundEnabled,
+                          settings.soundVolume,
+                          settings.soundEffects.click
+                        );
+                        handleUpdateSettings({ variant: 'classic' }, true);
+                      }
+                    }}
+                  >
+                    Classic
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${
+                      settings.variant === 'bolt' ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      if (settings.variant !== 'bolt') {
+                        playButtonClickSound(
+                          settings.soundEnabled,
+                          settings.soundVolume,
+                          settings.soundEffects.click
+                        );
+                        handleUpdateSettings({ variant: 'bolt' }, true);
+                      }
+                    }}
+                  >
+                    Bolt
+                  </button>
+                </div>
+
+                <select
+                  aria-label="Series format"
+                  className="difficulty-select"
+                  value={settings.seriesFormat}
+                  onChange={(e) => {
+                    playButtonClickSound(
+                      settings.soundEnabled,
+                      settings.soundVolume,
+                      settings.soundEffects.click
+                    );
+                    handleUpdateSettings(
+                      { seriesFormat: Number(e.target.value) as SeriesFormat },
+                      true
+                    );
+                  }}
+                >
+                  <option value={1}>Single</option>
+                  <option value={3}>Best of 3</option>
+                  <option value={5}>Best of 5</option>
+                </select>
+
+                {settings.mode === 'ai' && (
                   <select
                     aria-label="AI Difficulty"
                     className="difficulty-select"
@@ -805,10 +999,56 @@ export function App() {
                     <option value="hard">Hard AI</option>
                     <option value="unbeatable">Unbeatable AI</option>
                   </select>
-                ) : (
-                  <span className="turn-meta">Pass & Play</span>
                 )}
               </div>
+
+              {settings.seriesFormat > 1 && (
+                <div className="series-bar" aria-label={`Best of ${settings.seriesFormat} series tracker`}>
+                  <div className="series-side">
+                    <span className="series-player-name">{p1Name}</span>
+                    <div className="series-pips" aria-label={`${p1Name} ${seriesP1Wins} of ${seriesTargetWins} wins`}>
+                      {Array.from({ length: seriesTargetWins }).map((_, idx) => (
+                        <span
+                          key={`p1-pip-${idx}`}
+                          className={`series-pip ${
+                            idx < seriesP1Wins ? 'is-filled' : ''
+                          }`}
+                          style={
+                            idx < seriesP1Wins
+                              ? { backgroundColor: p1Color, borderColor: p1Color }
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <span className="series-center-label font-mono-nums">
+                    {seriesWinner
+                      ? 'SERIES FINAL'
+                      : `BO${settings.seriesFormat} · G${seriesGameNumber}`}
+                  </span>
+
+                  <div className="series-side series-side-right">
+                    <div className="series-pips" aria-label={`${p2Label} ${seriesP2Wins} of ${seriesTargetWins} wins`}>
+                      {Array.from({ length: seriesTargetWins }).map((_, idx) => (
+                        <span
+                          key={`p2-pip-${idx}`}
+                          className={`series-pip ${
+                            idx < seriesP2Wins ? 'is-filled' : ''
+                          }`}
+                          style={
+                            idx < seriesP2Wins
+                              ? { backgroundColor: p2Color, borderColor: p2Color }
+                              : undefined
+                          }
+                        />
+                      ))}
+                    </div>
+                    <span className="series-player-name">{p2Label}</span>
+                  </div>
+                </div>
+              )}
 
               <div
                 className={`turn-banner ${
@@ -841,9 +1081,17 @@ export function App() {
                   <span className="turn-headline">{turnHeadline}</span>
                 </div>
                 <span className="turn-meta font-mono-nums">
-                  Move {moveHistory.length}/9
+                  {turnMetaLabel}
                 </span>
               </div>
+
+              {settings.variant === 'bolt' && evaluation.status === 'playing' && (
+                <p className="bolt-hint">
+                  {expiringCellIndex !== null
+                    ? 'Fading OUT mark vanishes when this turn places a 4th mark.'
+                    : 'Each player keeps up to 3 marks on the board — zero draws.'}
+                </p>
+              )}
 
               <Board
                 board={board}
@@ -851,6 +1099,8 @@ export function App() {
                 winningCells={evaluation.winningCells}
                 winLineIndex={evaluation.winLineIndex}
                 winnerSymbol={evaluation.winnerSymbol}
+                expiringCellIndex={expiringCellIndex}
+                lastMoveIndex={lastMoveIndex}
                 isDisabled={
                   evaluation.status !== 'playing' ||
                   isAiThinking ||
@@ -884,12 +1134,33 @@ export function App() {
                   Restart
                 </button>
 
+                {evaluation.status !== 'playing' && lastCompletedMatch && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      playButtonClickSound(
+                        settings.soundEnabled,
+                        settings.soundVolume,
+                        settings.soundEffects.click
+                      );
+                      setReplayMatch(lastCompletedMatch);
+                    }}
+                  >
+                    Replay
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => startNewGame(false)}
+                  onClick={() =>
+                    startNewGame(
+                      settings.seriesFormat > 1 && evaluation.status === 'playing'
+                    )
+                  }
                 >
-                  {evaluation.status === 'playing' ? 'New Game' : 'Play Again'}
+                  {primaryActionLabel}
                 </button>
               </div>
             </div>
@@ -913,6 +1184,14 @@ export function App() {
             stats={stats}
             player1Name={p1Name}
             player2Name={settings.player2Name.trim() || 'Player 2'}
+            onReplayMatch={(match) => {
+              playButtonClickSound(
+                settings.soundEnabled,
+                settings.soundVolume,
+                settings.soundEffects.click
+              );
+              setReplayMatch(match);
+            }}
             onResetStats={() => {
               playButtonClickSound(
                 settings.soundEnabled,
@@ -920,6 +1199,7 @@ export function App() {
                 settings.soundEffects.click
               );
               setStats(DEFAULT_STATS);
+              setLastCompletedMatch(null);
               setSessionP1Wins(0);
               setSessionP2Wins(0);
               setSessionDraws(0);
@@ -939,6 +1219,7 @@ export function App() {
                 settings.soundEffects.click
               );
               setStats(DEFAULT_STATS);
+              setLastCompletedMatch(null);
               setSessionP1Wins(0);
               setSessionP2Wins(0);
               setSessionDraws(0);
@@ -947,6 +1228,14 @@ export function App() {
           />
         )}
       </main>
+
+      <MatchReplayModal
+        match={replayMatch}
+        xColor={settings.xColor}
+        oColor={settings.oColor}
+        animationsEnabled={settings.animationsEnabled}
+        onClose={() => setReplayMatch(null)}
+      />
 
       <ConfirmDialog
         open={confirmRestartOpen}

@@ -62,8 +62,14 @@ export const ScoreBoard: React.FC<ScoreBoardProps> = ({
                   #{move.moveNumber} ·{' '}
                   {move.player === 'p1' ? player1Name : player2Label}
                 </span>
-                <span className="font-mono-nums">
+                <span className="font-mono-nums move-item-coord">
                   {move.symbol} · {formatCellLabel(move.index)}
+                  {move.vanishedIndex !== undefined && (
+                    <span className="move-vanish-note">
+                      {' '}
+                      (out {formatCellLabel(move.vanishedIndex)})
+                    </span>
+                  )}
                 </span>
               </div>
             ))}

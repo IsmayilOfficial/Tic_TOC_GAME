@@ -4,7 +4,9 @@ import {
   AvatarId,
   GameMode,
   GameSettings,
+  GameVariant,
   PlayerSymbol,
+  SeriesFormat,
   StartingRule,
   ThemeId,
 } from '../types/game';
@@ -86,6 +88,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="setting-row">
+            <span className="setting-label">Rule Variant</span>
+            <div className="segmented-group">
+              {(
+                [
+                  { id: 'classic', label: 'Classic 3×3' },
+                  { id: 'bolt', label: 'Bolt Twist' },
+                ] as { id: GameVariant; label: string }[]
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`segmented-btn ${
+                    settings.variant === item.id ? 'is-active' : ''
+                  }`}
+                  onClick={() => onUpdateSettings({ variant: item.id }, true)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <span className="setting-desc">
+              {settings.variant === 'classic'
+                ? 'Classic: Traditional 3×3 grid where filled boards end in a draw.'
+                : 'Bolt Twist: Each player keeps at most 3 marks — placing a 4th vanishes the oldest mark. Zero draws.'}
+            </span>
+          </div>
+
+          <div className="setting-row">
+            <span className="setting-label">Series Format</span>
+            <div className="segmented-group">
+              {(
+                [
+                  { id: 1, label: 'Single' },
+                  { id: 3, label: 'Best of 3' },
+                  { id: 5, label: 'Best of 5' },
+                ] as { id: SeriesFormat; label: string }[]
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`segmented-btn ${
+                    settings.seriesFormat === item.id ? 'is-active' : ''
+                  }`}
+                  onClick={() =>
+                    onUpdateSettings({ seriesFormat: item.id }, true)
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="setting-row">
             <span className="setting-label">AI Difficulty</span>
             <div className="segmented-group" style={{ flexWrap: 'wrap' }}>
               {(['easy', 'medium', 'hard', 'unbeatable'] as AIDifficulty[]).map(
@@ -111,7 +167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {settings.difficulty === 'hard' &&
                 'Hard: Actively wins, blocks threats, and plays strong positions.'}
               {settings.difficulty === 'unbeatable' &&
-                'Unbeatable: Optimal Minimax engine — best human outcome is a draw.'}
+                'Unbeatable: Optimal Minimax engine (deep alpha-beta search in Bolt mode).'}
             </span>
           </div>
 
